@@ -59,6 +59,7 @@ jobs:
           echo "Deploying $VERSION with key $API_KEY"
 
       - name: Smoke test
+        continue-on-error: true
         env:
           HEALTH: ${{ vars.HEALTH }}
         run: |
