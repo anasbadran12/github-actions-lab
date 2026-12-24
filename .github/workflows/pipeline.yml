@@ -7,10 +7,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: pipeline
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,86 +17,23 @@ jobs:
         id: version
         run: echo "version=v${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Build
-        run: echo "Built at $(date +%T) on $(hostname)" > app.txt
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: app
-          path: app.txt
-
   deploy-dev:
     needs: build
-    runs-on: ubuntu-latest
-    environment: dev
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - run: echo "Deploying $VERSION to dev"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      version: ${{ needs.build.outputs.version }}
 
   deploy-test:
     needs: [build, deploy-dev]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: test
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: app
-
-      - name: Deploy
-        env:
-          API_KEY: ${{ secrets.API_KEY }}
-        run: |
-          if [ -z "$API_KEY" ]; then
-            echo "API_KEY is missing"
-            exit 1
-          fi
-          echo "Deploying $VERSION with key $API_KEY"
-
-      - name: Smoke test
-        env:
-          HEALTH: ${{ vars.HEALTH }}
-        run: |
-          echo "Health: $HEALTH"
-          [ "$HEALTH" = "ok" ]
-
-      - name: Roll back
-        if: failure()
-        run: echo "Rolling back $VERSION"
-
-      - name: Clean up
-        if: always()
-        run: echo "Cleaning up"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: test
+      version: ${{ needs.build.outputs.version }}
 
   deploy-prod:
     needs: [build, deploy-test]
-    runs-on: ubuntu-latest
-    environment: prod
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - run: echo "Deploying $VERSION to prod"
-
-  report:
-    needs: [deploy-dev, deploy-test, deploy-prod]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Write summary
-        env:
-          DEV: ${{ needs.deploy-dev.result }}
-          TEST: ${{ needs.deploy-test.result }}
-          PROD: ${{ needs.deploy-prod.result }}
-        run: |
-          {
-            echo "| Environment | Result |"
-            echo "|---|---|"
-            echo "| dev | $DEV |"
-            echo "| test | $TEST |"
-            echo "| prod | $PROD |"
-          } >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      version: ${{ needs.build.outputs.version }}

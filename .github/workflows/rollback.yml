@@ -1,0 +1,23 @@
+name: Rollback
+
+on:
+    workflow_dispatch:
+        inputs:
+            environment:
+                description: Environment to roll back
+                required: true
+                type: choice
+                options: [dev, test, prod]
+            version:
+                description: Version to deploy, e.g. v8-1a2b3c4
+                required: true
+                type: string
+
+permissions: {}
+
+jobs:
+    rollback:
+        uses: ./.github/workflows/deploy.yml
+        with:
+            environment: ${{ inputs.environment }}
+            version: ${{ inputs.version }}
