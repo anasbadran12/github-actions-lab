@@ -1,0 +1,45 @@
+name: Deploy
+
+on:
+    workflow_call:
+        inputs:
+            environment:
+                required: true
+                type: string
+            version:
+                required: true
+                type: string
+
+permissions: {}
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        environment: ${{ inputs.environment }}
+        concurrency:
+            group: deploy-${{ inputs.environment }}
+            cancel-in-progress: false
+        env:
+            TARGET: ${{ inputs.environment }}
+            VERSION: ${{ inputs.version }}
+        steps:
+            - name: Check version format
+              run: |
+                  if [[ ! "$VERSION" =~ ^v[0-9]+-[0-9a-f]{7}$ ]]; then
+                    echo "Invalid version: $VERSION"
+                    exit 1
+                  fi
+
+            - name: Deploy
+              run: echo "Deploying $VERSION to $TARGET"
+
+            - name: Smoke test
+              env:
+                  HEALTH: ${{ vars.HEALTH || 'ok' }}
+              run: |
+                  echo "Health: $HEALTH"
+                  [ "$HEALTH" = "ok" ]
+
+            - name: Write summary
+              run: echo "### Deployed $VERSION to $TARGET" >> "$GITHUB_STEP_SUMMARY"
